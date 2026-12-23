@@ -54,6 +54,7 @@
     s.prefs = { ...blank().prefs, ...(s.prefs || {}) };
     s.read = s.read || {};
     s.labs = s.labs && typeof s.labs === 'object' ? s.labs : {};
+    s.history = (Array.isArray(s.history) ? s.history : []).filter(h => h && h.date).map((h, i) => ({ mode: 'exam', id: 'a' + Date.parse(h.date) + '-' + i, ...h }));
     return s;
   }
   function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch { /* ignore */ } }
@@ -103,6 +104,7 @@
     window.scrollTo(0, 0);
     if (view === 'guide') return arg ? guideModule(arg) : guideIndex();
     if (view === 'labs') return arg ? labPage(arg) : labsIndex();
+    if (view === 'attempts') return attemptsPage(arg);
     if (view === 'learn' && state.learn && state.learn.done && arg === 'summary') return learnSummary();
     if (view === 'learn' && state.learn && !state.learn.done) return renderQuestion('learn');
     if (view === 'exam' && state.exam && !state.exam.results) return renderQuestion('exam');
@@ -142,7 +144,7 @@
   function home() {
     const m = mastery(BANK.map(q => q.id));
     const flagged = Object.keys(state.flagged).length;
-    const last = state.history.slice(-5).reverse();
+    const last = examAttempts().slice(-5).reverse();
     const resume = [];
     if (state.learn && !state.learn.done) resume.push(`<div class="resume"><div><strong>Learning session in progress</strong><span>${esc(state.learn.label)} · question ${state.learn.index + 1} of ${state.learn.ids.length}</span></div><a class="btn" href="#/learn">Resume</a></div>`);
     if (state.exam && !state.exam.results) resume.push(`<div class="resume"><div><strong>Exam in progress</strong><span>${esc(state.exam.label)} · ${answeredCount(state.exam)} of ${state.exam.ids.length} answered</span></div><a class="btn" href="#/exam">Resume exam</a></div>`);
@@ -162,7 +164,7 @@
         <div class="stat-grid">
           <div class="stat"><b>${m.tried}<small>/${m.total}</small></b><span>Questions attempted</span></div>
           <div class="stat"><b>${m.tried ? pct(m.correct, m.tried) + '%' : '–'}</b><span>Accuracy</span></div>
-          <div class="stat"><b>${state.history.length ? state.bestScore + '%' : '–'}</b><span>Best exam</span></div>
+          <div class="stat"><b>${examAttempts().length ? bestExam() + '%' : '–'}</b><span>Best exam</span></div>
           <div class="stat"><b>${flagged}</b><span>Flagged</span></div>
         </div>
       </section>
@@ -170,7 +172,7 @@
       <section class="setup-grid">
         <form class="card setup" id="learn-setup">
           <div class="setup-head"><span class="mode-icon learn" aria-hidden="true">L</span><div><h2>Learning mode</h2><p class="muted">Instant feedback and a full explanation after every answer.</p></div></div>
-          <fieldset class="seg"><legend>Questions</legend>${[10, 20, 50, 'all'].map((n, i) => `<label><input type="radio" name="count" value="${n}" ${i === 1 ? 'checked' : ''}><span>${n === 'all' ? 'All' : n}</span></label>`).join('')}</fieldset>
+          <fieldset class="seg"><legend>Questions</legend>${[10, 20, 50, 75, 150, 'all'].map((n, i) => `<label><input type="radio" name="count" value="${n}" ${i === 1 ? 'checked' : ''}><span>${n === 'all' ? 'All' : n}</span></label>`).join('')}</fieldset>
           <label class="field-label">Topic<select name="topic">${topicOptions()}</select></label>
           <div class="checks">
             <label class="check"><input type="checkbox" name="random"> Shuffle questions and options</label>
@@ -181,7 +183,7 @@
         </form>
         <form class="card setup" id="exam-setup">
           <div class="setup-head"><span class="mode-icon exam" aria-hidden="true">E</span><div><h2>Exam mode</h2><p class="muted">Timed, no hints. See your score and topic breakdown at the end.</p></div></div>
-          <fieldset class="seg"><legend>Questions</legend>${[20, 50, 'all'].map((n, i) => `<label><input type="radio" name="count" value="${n}" ${i === 1 ? 'checked' : ''}><span>${n === 'all' ? 'All ' + BANK.length : n}</span></label>`).join('')}</fieldset>
+          <fieldset class="seg"><legend>Questions</legend>${[20, 50, 75, 150, 'all'].map((n, i) => `<label><input type="radio" name="count" value="${n}" ${i === 1 ? 'checked' : ''}><span>${n === 'all' ? 'All ' + BANK.length : n}</span></label>`).join('')}</fieldset>
           <fieldset class="seg"><legend>Time limit</legend>${[[0, 'None'], [60, '60 min'], [100, '100 min'], [120, '120 min']].map(([v, l]) => `<label><input type="radio" name="limit" value="${v}" ${v === 100 ? 'checked' : ''}><span>${l}</span></label>`).join('')}</fieldset>
           <label class="field-label">Topic<select name="topic">${topicOptions()}</select></label>
           <div class="checks"><label class="check"><input type="checkbox" name="random" checked> Shuffle questions and options</label></div>
@@ -202,7 +204,7 @@
           }).join('')}
         </div>
       </section>
-      ${last.length ? `<section class="card"><h2>Recent exams</h2><ul class="history">${last.map(h => `<li><span class="score-pill ${h.score >= TARGET ? 'good' : 'bad'}">${h.score}%</span><span>${h.correct}/${h.total} correct${h.label ? ' · ' + esc(h.label) : ''}</span><span class="muted">${new Date(h.date).toLocaleString()}</span></li>`).join('')}</ul></section>` : ''}
+      ${last.length ? `<section class="card"><div class="card-head"><h2>Recent exams</h2><a href="#/attempts">All attempts →</a></div><ul class="history">${last.map(h => `<li><span class="score-pill ${h.score >= TARGET ? 'good' : 'bad'}">${h.score}%</span><span>${h.correct}/${h.total} correct${h.label ? ' · ' + esc(h.label) : ''}</span><span class="muted">${new Date(h.date).toLocaleString()}</span></li>`).join('')}</ul></section>` : ''}
       <div class="footer-actions"><button class="btn ghost danger" id="reset">Reset all progress</button></div>`;
 
     $('#learn-setup').onsubmit = e => { e.preventDefault(); startFromForm('learn', e.target); };
@@ -693,7 +695,10 @@
     if (d > 0 && s.index === s.ids.length - 1) {
       if (mode === 'exam') return finishExam(false);
       if (mode === 'review') return go('#/results');
-      s.done = true; save(); return go('#/learn/summary');
+      s.done = true;
+      const t = learnStats(s);
+      if (t.checked) recordAttempt({ mode: 'learn', startedAt: s.startedAt, score: pct(t.correct, t.checked), correct: t.correct, total: s.ids.length, unanswered: s.ids.length - t.checked, elapsed: Date.now() - s.startedAt, limitMin: 0, label: s.label });
+      save(); return go('#/learn/summary');
     }
     s.index += d; save(); renderQuestion(mode); window.scrollTo(0, 0);
   }
@@ -826,11 +831,86 @@
     const correct = items.filter(x => x.ok).length, score = pct(correct, items.length);
     const elapsed = Math.min(Date.now() - s.startedAt, s.limitMin ? s.limitMin * 60000 : Infinity);
     s.results = { correct, total: items.length, score, unanswered: items.filter(x => !x.answered).length, elapsed, items };
-    state.bestScore = Math.max(state.bestScore || 0, score);
-    state.history.push({ date: new Date().toISOString(), score, correct, total: items.length, unanswered: s.results.unanswered, label: s.label });
-    state.history = state.history.slice(-50);
+    recordAttempt({ mode: 'exam', startedAt: s.startedAt, score, correct, total: items.length, unanswered: s.results.unanswered, elapsed, limitMin: s.limitMin, label: s.label, auto: !!auto });
     save();
     go('#/results');
+  }
+
+  // ---------- attempts ----------
+  const examAttempts = () => state.history.filter(h => h.mode === 'exam');
+  const bestExam = () => Math.max(0, ...examAttempts().map(h => h.score));
+  function recordAttempt(a) {
+    state.history.push({ id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date: new Date().toISOString(), ...a });
+    state.history = state.history.slice(-500);
+  }
+  const fmtDate = d => new Date(d).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+  const fmtTime = d => new Date(d).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+
+  function attemptsPage(filter = 'exam') {
+    if (!['exam', 'learn', 'all'].includes(filter)) filter = 'exam';
+    // Attempt number within its own mode, oldest = 1.
+    const seq = {};
+    const no = state.history.map(h => (seq[h.mode] = (seq[h.mode] || 0) + 1));
+    const rows = state.history.map((h, i) => ({ ...h, n: i })).filter(h => filter === 'all' || h.mode === filter);
+    const ex = examAttempts();
+    const avg = ex.length ? Math.round(ex.reduce((a, h) => a + h.score, 0) / ex.length) : 0;
+    const passed = ex.filter(h => h.score >= TARGET).length;
+    const latest = ex[ex.length - 1];
+    const days = new Set(ex.map(h => fmtDate(h.date))).size;
+    const trend = ex.slice(-20);
+    const tab = (f, l, n) => `<a class="tab ${filter === f ? 'active' : ''}" href="#/attempts/${f}">${l} <span class="muted">${n}</span></a>`;
+    app.innerHTML = `
+      <nav class="crumbs"><a href="#/">Home</a><span>/</span>Attempts</nav>
+      <section class="hero">
+        <div class="hero-copy">
+          <p class="eyebrow">Your history</p>
+          <h1>Attempts</h1>
+          <p class="lede">Every mock exam you finish, and every Learning session you complete, is logged here with its date, time taken and score. It is stored in this browser only, so export a CSV if you want a copy.</p>
+        </div>
+        <div class="stat-grid">
+          <div class="stat"><b>${ex.length}</b><span>Exams taken</span></div>
+          <div class="stat"><b>${ex.length ? bestExam() + '%' : '–'}</b><span>Best exam</span></div>
+          <div class="stat"><b>${ex.length ? avg + '%' : '–'}</b><span>Average exam</span></div>
+          <div class="stat"><b>${passed}<small>/${ex.length}</small></b><span>At or above ${TARGET}%</span></div>
+        </div>
+      </section>
+      ${trend.length > 1 ? `<section class="card"><div class="card-head"><h2>Exam scores over time</h2><span class="muted">Last ${trend.length} exams · dashed line = ${TARGET}% target</span></div>
+        <div class="trend" style="--target:${TARGET}%">${trend.map(h => `<div class="trend-col" title="${esc(fmtDate(h.date))} ${esc(fmtTime(h.date))} · ${h.score}% (${h.correct}/${h.total})"><i class="${h.score >= TARGET ? 'good' : 'bad'}" style="height:${Math.max(h.score, 2)}%"></i><span>${h.score}</span></div>`).join('')}</div>
+      </section>` : ''}
+      <section class="card">
+        <div class="card-head">
+          <div class="tabs">${tab('exam', 'Exams', ex.length)}${tab('learn', 'Learning', state.history.length - ex.length)}${tab('all', 'All', state.history.length)}</div>
+          ${state.history.length ? '<button class="btn small secondary" id="export">Export CSV</button>' : ''}
+        </div>
+        ${latest && filter !== 'learn' ? `<p class="muted">Last exam ${esc(fmtDate(latest.date))} at ${esc(fmtTime(latest.date))} · ${latest.score}%. Exams taken on ${plural(days, 'different day')}.</p>` : ''}
+        ${rows.length ? `<div class="table-wrap"><table class="attempts">
+          <thead><tr><th>#</th><th>Date</th><th>Mode</th><th>Topic</th><th class="num">Questions</th><th class="num">Score</th><th class="num">Right / wrong / blank</th><th class="num">Time taken</th><th><span class="sr-only">Actions</span></th></tr></thead>
+          <tbody>${rows.slice().reverse().map(h => `<tr>
+            <td class="muted">${no[h.n]}</td>
+            <td class="nowrap">${esc(fmtDate(h.date))}<br><span class="muted">${h.startedAt ? esc(fmtTime(h.startedAt)) + ' – ' : ''}${esc(fmtTime(h.date))}</span></td>
+            <td>${h.mode === 'exam' ? 'Exam' : 'Learning'}${h.auto ? '<br><span class="muted">time ran out</span>' : ''}</td>
+            <td>${esc(h.label || 'All topics')}</td>
+            <td class="num">${h.total}</td>
+            <td class="num"><span class="score-pill ${h.score >= TARGET ? 'good' : 'bad'}">${h.score}%</span></td>
+            <td class="num nowrap">${h.correct} / ${h.total - h.correct - (h.unanswered || 0)} / ${h.unanswered || 0}</td>
+            <td class="num nowrap">${h.elapsed != null ? clock(h.elapsed) : '–'}${h.limitMin ? `<br><span class="muted">of ${h.limitMin} min</span>` : ''}</td>
+            <td><button class="btn small ghost danger" data-del="${esc(h.id)}" aria-label="Delete attempt ${no[h.n]}">Delete</button></td>
+          </tr>`).join('')}</tbody></table></div>`
+        : `<p class="muted">No ${filter === 'learn' ? 'completed Learning sessions' : filter === 'exam' ? 'finished exams' : 'attempts'} yet.</p><div class="row"><a class="btn" href="#/exam">Set up an exam</a></div>`}
+      </section>`;
+    $$('[data-del]').forEach(b => b.onclick = () => {
+      if (!confirm('Delete this attempt from your history?')) return;
+      state.history = state.history.filter(h => h.id !== b.dataset.del); save(); attemptsPage(filter);
+    });
+    if ($('#export')) $('#export').onclick = () => {
+      const cell = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const lines = [['Attempt', 'Mode', 'Date', 'Started', 'Finished', 'Topic', 'Questions', 'Correct', 'Incorrect', 'Unanswered', 'Score %', 'Time taken', 'Time limit (min)']]
+        .concat(state.history.map((h, i) => [no[i], h.mode === 'exam' ? 'Exam' : 'Learning', fmtDate(h.date), h.startedAt ? new Date(h.startedAt).toLocaleString() : '', new Date(h.date).toLocaleString(), h.label || 'All topics', h.total, h.correct, h.total - h.correct - (h.unanswered || 0), h.unanswered || 0, h.score, h.elapsed != null ? clock(h.elapsed) : '', h.limitMin || '']));
+      const blob = new Blob(['\ufeff' + lines.map(r => r.map(cell).join(',')).join('\r\n')], { type: 'text/csv' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob); a.download = `ai103-attempts-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    };
   }
 
   function results() {
