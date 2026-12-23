@@ -494,3 +494,18 @@ textarea { width: 100%; font: inherit; padding: 12px; border: 1px solid var(--li
   .lab-progress { position: static; }
   .lab-meta { margin-left: 0; width: 100%; }
 }
+
+/* ---------- attempts ---------- */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.tab { padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line); text-decoration: none; color: inherit; font-weight: 650; font-size: .9rem; }
+.tab.active { background: var(--brand-soft); color: var(--brand); border-color: color-mix(in srgb, var(--brand) 35%, transparent); }
+table.attempts th.num, table.attempts td.num { text-align: right; }
+table.attempts td { vertical-align: top; }
+.trend { position: relative; display: flex; align-items: flex-end; gap: 6px; height: 160px; margin-top: 22px; border-bottom: 1px solid var(--line); }
+.trend::after { content: ""; position: absolute; left: 0; right: 0; bottom: calc(var(--target) * 0.85); border-top: 2px dashed var(--muted); opacity: .5; pointer-events: none; }
+.trend-col { flex: 1; max-width: 44px; height: 85%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; }
+.trend-col i { display: block; width: 100%; border-radius: 6px 6px 0 0; background: var(--brand); }
+.trend-col i.good { background: var(--good); }
+.trend-col i.bad { background: var(--bad); }
+.trend-col span { position: absolute; bottom: 100%; font-size: .72rem; color: var(--muted); font-variant-numeric: tabular-nums; }
